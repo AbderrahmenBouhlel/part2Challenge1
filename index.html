@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hunter Combat Simulator</title>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --panel-bg: #1e293b;
+            --accent: #10b981; /* Hunter Green */
+            --accent-hover: #059669;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --red-alert: #ef4444;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 { margin-bottom: 20px; color: var(--accent); text-align: center; }
+
+        .arena {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: center;
+            max-width: 1000px;
+            width: 100%;
+        }
+
+        .fighter-card {
+            background-color: var(--panel-bg);
+            padding: 20px;
+            border-radius: 12px;
+            flex: 1;
+            min-width: 300px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            border-top: 4px solid var(--accent);
+        }
+
+        .fighter-card h2 { margin-bottom: 15px; border-bottom: 1px solid #334155; padding-bottom: 10px; }
+
+        .input-group { margin-bottom: 12px; }
+        .input-group label { display: block; margin-bottom: 5px; font-size: 14px; font-weight: bold; color: var(--text-muted); }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #334155;
+            background-color: #0f172a;
+            color: white;
+        }
+        
+        .stat-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px;}
+        .stat-row label { flex: 1; font-size: 14px; margin: 0; }
+        .stat-row input[type="range"] { flex: 2; cursor: pointer; }
+        .stat-row span { width: 30px; text-align: right; font-weight: bold; }
+
+        .vs-section {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .fight-btn {
+            background-color: var(--red-alert);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 20px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s, background-color 0.2s;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+        }
+
+        .fight-btn:hover { background-color: #dc2626; transform: scale(1.05); }
+
+        .results-panel {
+            margin-top: 30px;
+            background-color: var(--panel-bg);
+            padding: 20px;
+            border-radius: 12px;
+            max-width: 800px;
+            width: 100%;
+            display: none; /* Hidden until fight happens */
+            border-left: 4px solid var(--accent);
+        }
+
+        .results-panel h3 { color: var(--accent); margin-bottom: 10px; font-size: 24px;}
+        .log-entry { margin-bottom: 10px; line-height: 1.5; color: #cbd5e1;}
+        .highlight { color: #facc15; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>🏹 Hunter Fight Predictor</h1>
+
+    <div class="arena">
+        <div class="fighter-card" id="f1-card">
+            <h2>Fighter A</h2>
+            <div class="input-group">
+                <label>Name</label>
+                <input type="text" id="f1-name" value="Gon Freecss">
+            </div>
+            <div class="input-group">
+                <label>Nen Type</label>
+                <select id="f1-nen">
+                    <option value="Enhancer">Enhancer</option>
+                    <option value="Transmuter">Transmuter</option>
+                    <option value="Emitter">Emitter</option>
+                    <option value="Conjurer">Conjurer</option>
+                    <option value="Manipulator">Manipulator</option>
+                    <option value="Specialist">Specialist</option>
+                </select>
+            </div>
+            <hr style="border:0; border-top:1px solid #334155; margin: 15px 0;">
+            <div id="f1-stats-container"></div>
+        </div>
+
+        <div class="vs-section">
+            <button class="fight-btn" onclick="simulateFight()">SIMULATE BATTLE</button>
+        </div>
+
+        <div class="fighter-card" id="f2-card">
+            <h2>Fighter B</h2>
+            <div class="input-group">
+                <label>Name</label>
+                <input type="text" id="f2-name" value="Killua Zoldyck">
+            </div>
+            <div class="input-group">
+                <label>Nen Type</label>
+                <select id="f2-nen">
+                    <option value="Enhancer">Enhancer</option>
+                    <option value="Transmuter" selected>Transmuter</option>
+                    <option value="Emitter">Emitter</option>
+                    <option value="Conjurer">Conjurer</option>
+                    <option value="Manipulator">Manipulator</option>
+                    <option value="Specialist">Specialist</option>
+                </select>
+            </div>
+            <hr style="border:0; border-top:1px solid #334155; margin: 15px 0;">
+            <div id="f2-stats-container"></div>
+        </div>
+    </div>
+
+    <div class="results-panel" id="results">
+        <h3 id="winner-announcement">Winner: ???</h3>
+        <div id="combat-log"></div>
+    </div>
+
+    <script>
+        // --- 1. CONFIGURATION & WEIGHTS ---
+        const statsConfig = [
+            { id: 'auraCapacity', label: 'Aura Capacity', weight: 0.20 },
+            { id: 'strength', label: 'Strength', weight: 0.15 },
+            { id: 'speed', label: 'Speed', weight: 0.15 },
+            { id: 'intelligence', label: 'Intelligence', weight: 0.15 },
+            { id: 'auraControl', label: 'Aura Control', weight: 0.15 },
+            { id: 'durability', label: 'Durability', weight: 0.10 },
+            { id: 'experience', label: 'Experience', weight: 0.10 }
+        ];
+
+        // --- 2. BUILD THE UI INPUTS DYNAMICALLY ---
+        function createStatInputs(containerId, fighterPrefix, defaultVal) {
+            const container = document.getElementById(containerId);
+            statsConfig.forEach(stat => {
+                const row = document.createElement('div');
+                row.className = 'stat-row';
+                row.innerHTML = `
+                    <label>${stat.label}</label>
+                    <input type="range" id="${fighterPrefix}-${stat.id}" min="0" max="100" value="${defaultVal}" 
+                        oninput="document.getElementById('${fighterPrefix}-${stat.id}-val').innerText = this.value">
+                    <span id="${fighterPrefix}-${stat.id}-val">${defaultVal}</span>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        // Set up default stats (Gon vs Killua rough example)
+        createStatInputs('f1-stats-container', 'f1', 75);
+        createStatInputs('f2-stats-container', 'f2', 80);
+
+        // --- 3. THE COMBAT ENGINE LOGIC ---
+        function getFighterData(prefix) {
+            let stats = {};
+            statsConfig.forEach(s => {
+                stats[s.id] = parseInt(document.getElementById(`${prefix}-${s.id}`).value);
+            });
+            return {
+                name: document.getElementById(`${prefix}-name`).value || "Unknown Hunter",
+                nenType: document.getElementById(`${prefix}-nen`).value,
+                baseStats: stats
+            };
+        }
+
+        function applyNenBonus(fighter) {
+            let log = "";
+            let finalStats = { ...fighter.baseStats };
+
+            // Simple Nen rules: 10% bonus to specific stats based on category
+            if (fighter.nenType === 'Enhancer') {
+                finalStats.strength *= 1.10; finalStats.durability *= 1.10;
+                log = "Gained +10% to Strength and Durability due to Enhancer nature.";
+            } else if (fighter.nenType === 'Transmuter' || fighter.nenType === 'Conjurer') {
+                finalStats.auraControl *= 1.10; finalStats.speed *= 1.05;
+                log = "Gained +10% Aura Control and +5% Speed due to complex Nen shaping.";
+            } else if (fighter.nenType === 'Emitter' || fighter.nenType === 'Manipulator') {
+                finalStats.auraCapacity *= 1.10; finalStats.intelligence *= 1.05;
+                log = "Gained +10% Aura Capacity and +5% Intel due to ranged/tactical nature.";
+            } else if (fighter.nenType === 'Specialist') {
+                finalStats.experience *= 1.15;
+                log = "Gained +15% Virtual Experience due to unpredictable Specialist abilities.";
+            }
+            return { stats: finalStats, log: log };
+        }
+
+        function calculateWCS(stats) {
+            let score = 0;
+            statsConfig.forEach(s => {
+                score += (stats[s.id] * s.weight);
+            });
+            return score;
+        }
+
+        function simulateFight() {
+            // 1. Gather Data
+            const f1 = getFighterData('f1');
+            const f2 = getFighterData('f2');
+
+            // 2. Apply Nen Types
+            const f1Mod = applyNenBonus(f1);
+            const f2Mod = applyNenBonus(f2);
+
+            // 3. Calculate Weighted Combat Score (WCS)
+            const f1Score = calculateWCS(f1Mod.stats).toFixed(1);
+            const f2Score = calculateWCS(f2Mod.stats).toFixed(1);
+
+            // 4. Generate the Step-by-Step Explanation
+            const logBox = document.getElementById('combat-log');
+            const resultsPanel = document.getElementById('results');
+            const winnerAnnounce = document.getElementById('winner-announcement');
+            
+            resultsPanel.style.display = "block"; // Show the results box
+
+            let htmlLog = `
+                <div class="log-entry"><strong>Step 1: Analyzing Fighters & Nen Types</strong></div>
+                <div class="log-entry">- <strong>${f1.name}</strong> (${f1.nenType}): ${f1Mod.log}</div>
+                <div class="log-entry">- <strong>${f2.name}</strong> (${f2.nenType}): ${f2Mod.log}</div>
+                <hr style="border:0; border-top:1px solid #334155; margin: 15px 0;">
+                
+                <div class="log-entry"><strong>Step 2: Calculating Weighted Combat Score (WCS)</strong></div>
+                <div class="log-entry">- ${f1.name}'s Final Power Level: <span class="highlight">${f1Score}</span></div>
+                <div class="log-entry">- ${f2.name}'s Final Power Level: <span class="highlight">${f2Score}</span></div>
+                <hr style="border:0; border-top:1px solid #334155; margin: 15px 0;">
+
+                <div class="log-entry"><strong>Step 3: The Verdict</strong></div>
+            `;
+
+            // 5. Determine Winner
+            let diff = Math.abs(f1Score - f2Score);
+            
+            if (diff < 3) {
+                winnerAnnounce.innerText = "Result: Stalemate / Draw!";
+                winnerAnnounce.style.color = "#facc15"; // Yellow
+                htmlLog += `<div class="log-entry">The power gap is only ${diff.toFixed(1)} points. They are too evenly matched; the fight ends in a bloody stalemate where both suffer fatal injuries.</div>`;
+            } else if (f1Score > f2Score) {
+                winnerAnnounce.innerText = `🏆 Winner: ${f1.name}`;
+                winnerAnnounce.style.color = "#10b981"; // Green
+                htmlLog += `<div class="log-entry">${f1.name} wins! Their overall combat fundamentals and Nen utilization simply overwhelmed ${f2.name}.</div>`;
+            } else {
+                winnerAnnounce.innerText = `🏆 Winner: ${f2.name}`;
+                winnerAnnounce.style.color = "#10b981"; // Green
+                htmlLog += `<div class="log-entry">${f2.name} wins! They exploited their statistical advantages to outmaneuver and defeat ${f1.name}.</div>`;
+            }
+
+            logBox.innerHTML = htmlLog;
+
+            // Scroll to results
+            resultsPanel.scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
